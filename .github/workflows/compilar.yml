@@ -1,0 +1,52 @@
+name: Compilar motor ptts sin AVX2
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    steps:
+      - name: Bajar el codigo oficial de Phonon (gradium-ai/xn-ptts)
+        uses: actions/checkout@v4
+        with:
+          repository: gradium-ai/xn-ptts
+
+      - name: Quitar la configuracion que optimiza para el procesador de la maquina
+        shell: bash
+        run: rm -f .cargo/config.toml
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+
+      - name: Compilar el motor para procesadores sin AVX2
+        uses: PyO3/maturin-action@v1
+        env:
+          RUSTFLAGS: "-C target-cpu=x86-64-v2"
+        with:
+          target: x64
+          args: --release --strip --out dist --manifest-path ptts-pyo3/Cargo.toml
+
+      - name: Sacar la carpeta ptts del paquete
+        shell: python
+        run: |
+          import glob, os, zipfile
+          rueda = glob.glob("dist/*.whl")[0]
+          print("Paquete:", rueda)
+          with zipfile.ZipFile(rueda) as z:
+              for nombre in z.namelist():
+                  if nombre.startswith("ptts/"):
+                      z.extract(nombre, "salida")
+          for raiz, _, archivos in os.walk("salida"):
+              for a in archivos:
+                  print(os.path.join(raiz, a))
+
+      - name: Subir el resultado
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptts-sin-avx2
+          path: salida/
