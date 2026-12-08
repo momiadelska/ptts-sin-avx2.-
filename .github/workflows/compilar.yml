@@ -44,7 +44,8 @@ jobs:
           # xn-gemm elige su rutina rapida si el procesador tiene FMA, pero esa
           # rutina necesita AVX2 y truena (Option::unwrap en gemm.rs) en procesadores
           # como el AMD A8 (Kaveri), que tienen FMA pero no AVX2.
-          # Aqui le pedimos que tambien revise AVX2; si no hay, usa la rutina normal.
+          # Esta compilacion es solo para procesadores sin AVX2, asi que apagamos
+          # esa rutina y siempre se usa la rutina normal.
           CARGO_DIR=$(cygpath -u "${CARGO_HOME:-$USERPROFILE\\.cargo}")
           ARCHIVOS=$(grep -rl 'feature_detected!("fma")' "$CARGO_DIR"/registry/src/*/xn-gemm-*/src || true)
           if [ -z "$ARCHIVOS" ]; then
@@ -54,8 +55,8 @@ jobs:
           fi
           for f in $ARCHIVOS; do
             echo "Corrigiendo $f"
-            sed -i 's/feature_detected!("fma")/(feature_detected!("fma") \&\& feature_detected!("avx2"))/g' "$f"
-            grep -n 'feature_detected!("avx2")' "$f"
+            sed -i 's/feature_detected!("fma")/false/g' "$f"
+            grep -n -B1 -A2 'if false' "$f" || true
           done
 
       - name: Instalar Python
