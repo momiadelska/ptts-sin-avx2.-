@@ -1,4 +1,4 @@
-name: Compilar motor ptts 0.7.1 sin AVX2
+name: Compilar motor ptts 0.7.1 sin AVX2 (con correccion de xn-gemm)
 
 on:
   workflow_dispatch:
@@ -33,6 +33,30 @@ jobs:
       - name: Quitar la configuracion que optimiza para el procesador de la maquina
         shell: bash
         run: rm -f .cargo/config.toml
+
+      - name: Bajar las librerias que usa el motor
+        shell: bash
+        run: cargo fetch --manifest-path ptts-pyo3/Cargo.toml
+
+      - name: Corregir xn-gemm para procesadores con FMA pero sin AVX2
+        shell: bash
+        run: |
+          # xn-gemm elige su rutina rapida si el procesador tiene FMA, pero esa
+          # rutina necesita AVX2 y truena (Option::unwrap en gemm.rs) en procesadores
+          # como el AMD A8 (Kaveri), que tienen FMA pero no AVX2.
+          # Aqui le pedimos que tambien revise AVX2; si no hay, usa la rutina normal.
+          CARGO_DIR=$(cygpath -u "${CARGO_HOME:-$USERPROFILE\\.cargo}")
+          ARCHIVOS=$(grep -rl 'feature_detected!("fma")' "$CARGO_DIR"/registry/src/*/xn-gemm-*/src || true)
+          if [ -z "$ARCHIVOS" ]; then
+            echo "No encontre la seleccion por FMA en xn-gemm. Carpetas encontradas:"
+            ls -d "$CARGO_DIR"/registry/src/*/xn-gemm-* || true
+            exit 1
+          fi
+          for f in $ARCHIVOS; do
+            echo "Corrigiendo $f"
+            sed -i 's/feature_detected!("fma")/(feature_detected!("fma") \&\& feature_detected!("avx2"))/g' "$f"
+            grep -n 'feature_detected!("avx2")' "$f"
+          done
 
       - name: Instalar Python
         uses: actions/setup-python@v5
